@@ -88,7 +88,7 @@ function tokenInitial(name: string): string {
 // CONSTANTES
 // -------------------------------------------------------------------------
 
-const DEXSCREENER_BASE = 'https://dexscreener.com';
+const DEXSCREENER_BASE = 'https://api.dexscreener.com';
 const CHAIN_ID = 'solana';
 /** Número máximo de resultados a mostrar (evita grids infinitos) */
 const MAX_RESULTS = 12;
@@ -373,54 +373,65 @@ export default function Index() {
 
   const inputRef = useRef<HTMLInputElement>(null);
 
-  /**
-   * Llama a la API de Dexscreener.
-   * Filtra únicamente los pares de la red Solana.
-   * Ordena por liquidez descendente y limita a MAX_RESULTS.
-   */
   const fetchToken = useCallback(async (rawQuery: string) => {
-    const trimmed = rawQuery.trim();
-    if (!trimmed) {
-      inputRef.current?.focus();
-      return;
+  const trimmed = rawQuery.trim();
+  if (!trimmed) {
+    inputRef.current?.focus();
+    return;
+  }
+
+  setUiState('loading');
+  setLastQuery(trimmed);
+
+  try {
+    // 1. Detectar si el input es una address de Solana (Base58, 32-44 caracteres)
+    const isSolanaAddress = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(trimmed);
+    
+    // 2. Rutear al endpoint adecuado según el tipo de input
+    const url = isSolanaAddress 
+      ? `https://api.dexscreener.com/tokens/v1/solana/${trimmed}`
+      : `https://api.dexscreener.com/latest/dex/search?q=${encodeURIComponent(trimmed)}`;
+
+    const response = await fetch(url, {
+      headers: { Accept: 'application/json' },
+    });
+
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
     }
 
-    setUiState('loading');
-    setLastQuery(trimmed);
-
-    try {
-      const url = `${DEXSCREENER_BASE}/${CHAIN_ID}/${encodeURIComponent(trimmed)}`;
-      const response = await fetch(url, {
-        headers: { Accept: 'application/json' },
-      });
-
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-      }
-
-      const data: { pairs?: DexPair[] } = await response.json();
-
-      // La API devuelve "pairs"; filtramos solo los de Solana por seguridad
-      const solanaPairs = (data.pairs ?? [])
-        .filter(p => p.chainId === CHAIN_ID)
-        .sort((a, b) => (b.liquidity?.usd ?? 0) - (a.liquidity?.usd ?? 0))
-        .slice(0, MAX_RESULTS);
-
-      if (solanaPairs.length === 0) {
-        setUiState('empty');
-      } else {
-        setResults(solanaPairs);
-        setUiState('results');
-      }
-    } catch (err) {
-      const message =
-        err instanceof TypeError
-          ? 'No se pudo conectar con el servidor. Verifica tu conexión a internet.'
-          : 'Error al conectar con el servidor. Intenta de nuevo en unos momentos.';
-      setErrorMsg(message);
-      setUiState('error');
+    const data = await response.json();
+    
+    // 3. Normalizar la data. 
+    // /tokens/v1/ devuelve un Array. /search devuelve { pairs: Array }
+    let rawPairs: DexPair[] = [];
+    if (isSolanaAddress) {
+      rawPairs = Array.isArray(data) ? data : [];
+    } else {
+      rawPairs = data.pairs ?? [];
     }
-  }, []);
+
+    // 4. Filtrar y ordenar resultados
+    const solanaPairs = rawPairs
+      .filter(p => p.chainId === 'solana')
+      .sort((a, b) => (b.liquidity?.usd ?? 0) - (a.liquidity?.usd ?? 0))
+      .slice(0, MAX_RESULTS);
+
+    if (solanaPairs.length === 0) {
+      setUiState('empty');
+    } else {
+      setResults(solanaPairs);
+      setUiState('results');
+    }
+  } catch (err) {
+    const message =
+      err instanceof TypeError
+        ? 'No se pudo conectar con el servidor. Verifica tu conexión a internet.'
+        : 'Error al conectar con el servidor. Intenta de nuevo en unos momentos.';
+    setErrorMsg(message);
+    setUiState('error');
+  }
+}, []);
 
   /** Handler del formulario de búsqueda */
   const handleSearch = (e: React.FormEvent) => {
