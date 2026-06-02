@@ -6,6 +6,9 @@ Una aplicación web rápida y minimalista para buscar y seguir en tiempo real cu
 
 ---
 
+## Proyecto hosteado en vercel
+https://dexscreener-spl-explorer.vercel.app/
+
 ## ✨ ¿Qué hace este proyecto?
 
 *   🔍 **Búsqueda instantánea:** Puedes buscar cualquier token de Solana ingresando su **dirección de contrato** (Mint Address) o su **símbolo** (por ejemplo: `SOL`, `BONK`, `JUP`).
